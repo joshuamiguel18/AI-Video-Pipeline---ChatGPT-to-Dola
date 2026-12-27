@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>AI Video Pipeline</title>
+  <link rel="icon" href="icons/icon32.png">
+  <link rel="stylesheet" href="dashboard.css">
+</head>
+<body>
+  <header class="bar">
+    <div class="brand">
+      <img src="icons/icon48.png" alt="">
+      <div>
+        <h1>AI Video Pipeline</h1>
+        <p id="progress">ChatGPT makes the image, Dola animates it</p>
+      </div>
+    </div>
+    <div class="run">
+      <select id="mode" title="What to make">
+        <option value="both">Images + videos</option>
+        <option value="images">Images only</option>
+        <option value="videos">Videos only</option>
+      </select>
+      <label class="chk" title="While Dola is busy, ChatGPT starts on the next scene's image">
+        <input type="checkbox" id="parallel"> Overlap
+      </label>
+      <button id="start" class="btn primary">Start</button>
+      <button id="stop" class="btn" disabled>Stop</button>
+    </div>
+  </header>
+
+  <div id="assist" class="assist" hidden>
+    <div class="assist-text"><strong>Needs you</strong><span id="assistMsg"></span></div>
+    <div class="assist-btns">
+      <button class="btn primary" data-a="continue">Continue</button>
+      <button class="btn" data-a="skip">Skip scene</button>
+      <button class="btn" data-a="stop">Stop</button>
+    </div>
+  </div>
+
+  <nav class="tabs">
+    <button data-tab="scenes">Scenes <span id="count" class="muted"></span></button>
+    <button data-tab="accounts">Dola accounts <span id="acctCount" class="muted"></span></button>
+    <button data-tab="settings">Settings</button>
+    <button data-tab="log">Log <span id="logDot" class="dot" hidden></span></button>
+  </nav>
+
+  <main>
+    <section class="card" data-pane="scenes">
+      <div class="card-head">
+        <div class="tools">
+          <button id="add" class="btn">+ Add scene</button>
+          <button id="import" class="btn">Import CSV</button>
+          <button id="export" class="btn">Export CSV</button>
+          <button id="resetAll" class="btn">Reset statuses</button>
+          <button id="clear" class="btn danger">Clear all</button>
+          <input type="file" id="csvFile" accept=".csv,.tsv,.txt" hidden>
+          <input type="file" id="imgFile" accept="image/png,image/jpeg,image/webp" hidden>
+        </div>
+        <div class="quick">
+          <label title="Video length for every scene (a scene's own Sec box wins). Dola uses the closest length it offers">Video length
+            <input id="qSeconds" type="number" min="4" max="15" step="1"> s</label>
+          <label title="Aspect ratio of the Dola videos">Ratio
+            <select id="qRatio">
+              <option value="">Dola's default</option>
+              <option>Auto</option><option>9:16</option><option>16:9</option><option>1:1</option>
+              <option>3:4</option><option>4:3</option><option>21:9</option>
+            </select></label>
+        </div>
+      </div>
+      <details id="setupBox" class="setup">
+        <summary><b>ChatGPT setup</b> <span class="muted">(sent once, before the images)</span> · <span id="setupSum"></span></summary>
+        <label class="chk"><input type="checkbox" id="setupOn"> Before the images, start a ChatGPT chat with these, then make every image in that same chat</label>
+        <div class="srow">
+          <div>
+            <div class="small muted">Reference image(s), sent with prompt 1</div>
+            <div id="setupImgs" class="simgs"></div>
+            <button id="setupAddImg" class="btn small">+ Add reference image</button>
+            <input type="file" id="setupFile" accept="image/png,image/jpeg,image/webp" multiple hidden>
+          </div>
+        </div>
+        <div id="setupPrompts"></div>
+        <div class="tools">
+          <button id="setupAddPrompt" class="btn small">+ Add another prompt</button>
+          <button id="setupRun" class="btn small" title="Start a new setup chat now, to check what ChatGPT answers">Run setup now</button>
+        </div>
+        <p id="setupStatus" class="small muted"></p>
+      </details>
+      <div class="table-wrap">
+        <table id="jobs">
+          <thead>
+            <tr>
+              <th class="num">#</th>
+              <th class="c-name">Name</th>
+              <th>Image prompt (ChatGPT)</th>
+              <th>Animate prompt (Dola)</th>
+              <th class="c-sec" title="Video length in seconds. Empty = the default in Settings">Sec</th>
+              <th class="c-img">Image</th>
+              <th class="c-status">Status</th>
+              <th class="c-acts"></th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p id="empty" class="empty">No scenes yet. Click <b>+ Add scene</b>, or import a CSV with the columns
+        <code>name, image_prompt, animate_prompt</code> (and optionally <code>seconds</code>).</p>
+    </section>
+
+    <section class="card" data-pane="accounts" id="accountsCard" hidden>
+      <div class="card-head">
+        <div class="tools">
+          <button id="acctSave" class="btn">Save current Dola login</button>
+          <button id="acctDola" class="btn primary-soft" title="Add every account listed in Dola's own account menu">Add accounts from Dola</button>
+          <button id="acctGoogle" class="btn" title="Add the Google accounts signed in to this Chrome as Dola accounts">Add Google accounts</button>
+          <button id="acctAdd" class="btn">Add another account</button>
+          <button id="acctCheck" class="btn" title="Log in to every saved account once and see which ones work">Check all accounts</button>
+          <button id="usageExport" class="btn">Export usage CSV</button>
+        </div>
+      </div>
+      <p id="acctNow" class="now"></p>
+      <div id="acctNeeds" class="needs" hidden>
+        <p><b>Need you (<span id="needsCount"></span>).</b> The tool skipped these because Google or Dola wants a person:</p>
+        <ul></ul>
+        <p class="small">For each one: sign in to that Google account yourself in this Chrome (on google.com, click your picture →
+          Add another account) and finish Google's check there. Then click <b>Add Google accounts</b> again, or <b>Switch to</b> on
+          its row. It leaves this list once it logs in fine.</p>
+        <button id="needsClear" class="btn small">Clear list</button>
+      </div>
+      <div id="gPick" class="gpick" hidden>
+        <p><b id="gPickTitle"></b> <span id="gPickHelp"></span></p>
+        <div class="glist"></div>
+        <div class="tools"><button id="gAdd" class="btn primary-soft">Add selected</button><button id="gCancel" class="btn">Cancel</button></div>
+      </div>
+      <p id="acctBlocked" class="blocked" hidden>Account saving is switched off until the extension is reloaded.
+        Open <b>chrome://extensions</b>, press the reload arrow &#8635; on <b>AI Video Pipeline</b>, then close this panel and
+        click the extension's icon again.</p>
+      <div id="acctEmpty" class="empty">
+        <p>Save your Dola accounts here and the tool keeps count of each one's videos and credits. When an account is out
+          of credits or already running as many videos as Dola allows, it switches to the next one, and later switches
+          back to download that account's finished videos. No logging in again needed.</p>
+        <p><b>Quickest:</b> if your accounts are already in Dola's own account menu (bottom left of Dola, under your name and
+          <b>More Accounts</b>), click <b>Add accounts from Dola</b> and tick them. The tool then switches accounts with
+          Dola's own menu. <b>Add Google accounts</b> does the same for Google accounts that aren't in Dola's menu yet.
+          Or add them one by one:</p>
+        <ol>
+          <li>Log in to your first Dola account on dola.com, then click <b>Save current Dola login</b> and give it a name.</li>
+          <li>Click <b>Add another account</b>. Dola's own login box opens; log in to the next account there, then click <b>Add accounts from Dola</b>.</li>
+        </ol>
+        <p class="warn">Don't use Dola's own <b>Log Out</b> for a saved account: that removes it from Dola's menu.
+          Switching accounts in Dola's menu yourself is fine.</p>
+      </div>
+      <div id="acctWrap" class="table-wrap">
+        <table id="accts" class="accts">
+          <thead>
+            <tr>
+              <th class="num">#</th><th>Account</th><th>Credits</th><th class="n">Videos today</th><th class="n">Credits today</th>
+              <th class="n">Total videos</th><th class="n">Total credits</th><th class="n">Dola balance</th><th class="n">Last used</th><th></th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <form id="acctSettings" class="acct-settings" autocomplete="off">
+        <label class="chk"><input name="autoSwitch" type="checkbox"> Switch account automatically when credits run out or an account is busy</label>
+        <label>Free videos per account per day <input name="videosPerDay" type="number" min="0" max="999" placeholder="unknown"></label>
+        <label>Credits per video <input name="creditsPerVideo" type="number" min="0" max="9999" placeholder="unknown"></label>
+        <label>Free credits refresh at <input name="resetTime" type="time"></label>
+        <label class="chk"><input name="googleLogin" type="checkbox"> Log back in with the account's Google account when Dola logs it out</label>
+        <label>After a "high demand" logout, use other accounts for <input name="restMin" type="number" min="1" max="240"> min, then log back in</label>
+      </form>
+      <details class="usage">
+        <summary>Usage log <span id="usageCount" class="muted"></span></summary>
+        <div class="table-wrap">
+          <table id="usage" class="usage-table">
+            <thead><tr><th>Time</th><th>Account</th><th>Scene</th><th>What happened</th><th>Credits</th><th>Dola balance</th><th>Note</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </details>
+    </section>
+
+    <section class="card" data-pane="settings" hidden>
+      <form id="settings" class="settings" autocomplete="off">
+        <h3 class="wide">Dola video</h3>
+        <label>Aspect ratio
+          <select name="ratio">
+            <option value="">Dola's default</option>
+            <option>Auto</option><option>9:16</option><option>16:9</option><option>1:1</option>
+            <option>3:4</option><option>4:3</option><option>21:9</option>
+          </select>
+        </label>
+        <label>Video length (seconds, 4 to 15; Dola uses the closest it offers)
+          <input name="seconds" type="number" min="4" max="15" step="1">
+        </label>
+        <label class="wide chk"><input name="batch" type="checkbox">
+          Send videos without waiting: several animate on Dola at once, and each is downloaded when it's ready</label>
+        <label>Videos at once per account
+          <input name="perAccount" type="number" min="0" max="50" placeholder="as many as Dola allows">
+        </label>
+        <label>Video timeout (min)<input name="videoTimeoutMin" type="number" min="1" max="120"></label>
+        <h3 class="wide">ChatGPT image</h3>
+        <label class="wide">Text put before every image prompt
+          <textarea name="prefix" rows="2"></textarea>
+        </label>
+        <label>Image timeout (min)<input name="imageTimeoutMin" type="number" min="1" max="60"></label>
+        <label>Upload wait (sec)<input name="uploadWaitSec" type="number" min="1" max="60"></label>
+        <h3 class="wide">General</h3>
+        <label>Save into Downloads/<input name="folder"></label>
+        <label>Pause between scenes (sec)<input name="pauseSec" type="number" min="0" max="600"></label>
+        <label class="wide chk"><input name="assist" type="checkbox">
+          Pause and ask me when something goes wrong (otherwise the scene is marked failed)</label>
+      </form>
+    </section>
+
+    <section class="card log-card" data-pane="log" hidden>
+      <div class="card-head"><span class="muted">Everything the tool did, newest at the bottom</span><button id="clearLog" class="btn small">Clear</button></div>
+      <pre id="log"></pre>
+    </section>
+  </main>
+
+  <footer class="status"><span id="lastLog"></span></footer>
+
+  <script src="selectors.js"></script>
+  <script src="dashboard.js"></script>
+</body>
+</html>
